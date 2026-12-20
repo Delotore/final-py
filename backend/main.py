@@ -1,11 +1,8 @@
-import asyncio
-import base64
-import uuid
-import time
-from pathlib import Path
 
-from PIL import Image
-from io import BytesIO
+import asyncio
+import time
+import uuid
+from pathlib import Path
 
 from fastapi import (
     FastAPI,
@@ -13,35 +10,26 @@ from fastapi import (
     WebSocketDisconnect,
     UploadFile,
     File,
+    Form,
     HTTPException,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from mutagen import File as MutagenFile
-from mutagen.flac import Picture
+from backend.chat import manager
+from backend.upload import (
+    UPLOADS,
+    BASE_DIR,
+    MAX_FILE_SIZE,
+    create_track,
+    public_track,
+    delete_track_files,
+    validate_extension,
+    new_track_id,
+)
+
 
 app = FastAPI(title="Listening Room API")
-
-BASE_DIR = Path(__file__).parent
-UPLOADS = BASE_DIR / "uploads"
-COVERS = UPLOADS / "covers"
-
-UPLOADS.mkdir(parents=True, exist_ok=True)
-COVERS.mkdir(parents=True, exist_ok=True)
-
-BASE_TRACK_PATH = UPLOADS / "base.flac"
-
-ALLOWED_EXTENSIONS = {
-    ".mp3",
-    ".wav",
-    ".ogg",
-    ".m4a",
-    ".aac",
-    ".flac",
-}
-
-MAX_FILE_SIZE = 50 * 1024 * 1024
 
 app.add_middleware(
     CORSMiddleware,
@@ -56,410 +44,95 @@ app.add_middleware(
 
 app.mount(
     "/media",
-    StaticFiles(directory=UPLOADS),
+    StaticFiles(directory=str(UPLOADS)),
     name="media",
 )
 
 current_track = None
+current_track_started_at = None
 
 queue = []
-current_track_started_at = time.time()
-
 
 state_lock = asyncio.Lock()
 
 
-class ConnectionManager:
+def playback_payload():
+    now = time.time()
 
-    def __init__(self):
-        self.clients: set[WebSocket] = set()
+    position = 0.0
 
-    async def connect(self, websocket: WebSocket):
+    if current_track_started_at is not None:
+        position = max(0, now - current_track_started_at)
 
-        await websocket.accept()
-        self.clients.add(websocket)
-
-        await websocket.send_json({
-            "type": "room_state",
-            "current_track": current_track,
-            "queue": queue,
-            "started_at": current_track_started_at,
-            "server_time": time.time(),
-        })
-
-    def disconnect(self, websocket: WebSocket):
-        self.clients.discard(websocket)
-
-    async def broadcast(self, payload: dict):
-        dead = []
-        for client in list(self.clients):
-            try:
-                await client.send_json(payload)
-            except Exception:
-                dead.append(client)
-        for client in dead:
-            self.disconnect(client)
-
-
-manager = ConnectionManager()
+    return {
+        "type": "playback",
+        "track": public_track(current_track),
+        "queue": [
+            public_track(track)
+            for track in queue
+        ],
+        "started_at": current_track_started_at,
+        "position": position,
+        "server_time": now,
+    }
 
 
 async def broadcast_playback():
-    await manager.broadcast({
-        "type": "playback_updated",
-        "current_track": current_track,
-        "queue": queue,
-        "started_at": current_track_started_at,
-        "server_time": time.time()
-    })
+    await manager.broadcast(playback_payload())
 
 
-def extract_metadata(file_path: Path):
-    fallback = {
-        "title": file_path.stem,
-        "artist": "Unknown artist",
-    }
-    try:
-        audio = MutagenFile(str(file_path), easy=True)
-        if audio is None:
-            return fallback
-
-        title = audio.get("title", [file_path.stem])
-        artist = audio.get("artist", ["Unknown artist"])
-
-        return {
-            "title": str(title[0]) if title else file_path.stem,
-            "artist": str(artist[0]) if artist else "Unknown artist",
-        }
-
-    except Exception as error:
-        print("Metadata error:", error)
-        return fallback
-
-
-def extract_cover(file_path: Path, track_id: str):
-    try:
-        audio = MutagenFile(str(file_path))
-        if audio is None or audio.tags is None:
-            return None
-        image_data = None
-
-        # MP3 / ID3
-        if hasattr(audio.tags, "getall"):
-
-            pictures = audio.tags.getall("APIC")
-
-            if pictures:
-                image_data = pictures[0].data
-
-        # FLAC
-        if image_data is None and hasattr(audio, "pictures"):
-
-            if audio.pictures:
-                image_data = audio.pictures[0].data
-
-        # M4A / MP4
-        if image_data is None:
-
-            pictures = audio.tags.get("covr", [])
-
-            if pictures:
-                image_data = bytes(pictures[0])
-
-        # OGG
-        if image_data is None:
-
-            encoded = audio.tags.get(
-                "metadata_block_picture", []
-            )
-            if encoded:
-
-                picture = Picture(
-                    base64.b64decode(encoded[0])
-                )
-
-                image_data = picture.data
-
-        if not image_data:
-            return None
-        if image_data.startswith(b"\x89PNG"):
-            extension = ".png"
-        elif image_data.startswith(b"GIF8"):
-            extension = ".gif"
-        else:
-            extension = ".jpg"
-
-        filename = f"{track_id}{extension}"
-        cover_path = COVERS / filename
-
-        cover_path.write_bytes(image_data)
-
-        return f"/media/covers/{filename}"
-
-    except Exception as error:
-        print("Cover extraction error:", error)
-        return None
-
-
-def linearize(v: float) -> float:
-    v /= 255
-    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
-
-
-def rgb_to_lab(r: int, g: int, b: int):
-    r, g, b = linearize(r), linearize(g), linearize(b)
-
-    l = (0.4122214708*r + 0.5363325363*g + 0.0514459929*b) ** (1/3)
-    m = (0.2119034982*r + 0.6806995451*g + 0.1073969566*b) ** (1/3)
-    s = (0.0883024619*r + 0.2817188376*g + 0.6299787005*b) ** (1/3)
-
-    return (
-        0.2104542553*l + 0.793617785*m - 0.0040720468*s,
-        1.9779984951*l - 2.428592205*m + 0.4505937099*s,
-        0.0259040371*l + 0.7827717662*m - 0.808675766*s,
-    )
-
-
-def lab_to_hex(color) -> str:
-    L, a, b = color
-
-    l = (L + 0.3963377774*a + 0.2158037573*b) ** 3
-    m = (L - 0.1055613458*a - 0.0638541728*b) ** 3
-    s = (L - 0.0894841775*a - 1.291485548*b) ** 3
-
-    r = 4.0767416621*l - 3.3077115913*m + 0.2309699292*s
-    g = -1.2684380046*l + 2.6097574011*m - 0.3413193965*s
-    blue = -0.0041960863*l - 0.7034186147*m + 1.707614701*s
-
-    def encode(v):
-        v = max(0, min(1, v))
-        value = 12.92*v if v <= 0.0031308 else 1.055*(v ** (1/2.4)) - 0.055
-        return round(value * 255)
-
-    return "#{:02x}{:02x}{:02x}".format(
-        encode(r), encode(g), encode(blue)
-    )
-
-
-def color_distance(a, b):
-    return sum((x - y) ** 2 for x, y in zip(a, b))
-
-
-def extract_track_colors(image_data: bytes):
-    fallback = {
-        "bright": "#b8a4e8",
-        "dark": "#171525",
-    }
-
-    try:
-        image = Image.open(BytesIO(image_data)).convert("RGBA")
-        image = image.resize((100, 100))
-
-        pixels = []
-
-        for r, g, b, alpha in image.getdata():
-            if alpha < 200:
-                continue
-            pixels.append(rgb_to_lab(r, g, b))
-
-        if not pixels:
-            return fallback
-
-        k = min(8, len(pixels))
-        centers = [pixels[0]]
-
-        while len(centers) < k:
-            farthest = max(
-                pixels,
-                key=lambda color: min(
-                    color_distance(color, center)
-                    for center in centers
-                )
-            )
-            centers.append(farthest)
-
-        assignments = [0] * len(pixels)
-
-        for _ in range(15):
-            sums = [[0.0, 0.0, 0.0, 0] for _ in range(k)]
-
-            for index, color in enumerate(pixels):
-                best = min(
-                    range(k),
-                    key=lambda j: color_distance(color, centers[j])
-                )
-
-                assignments[index] = best
-
-                sums[best][0] += color[0]
-                sums[best][1] += color[1]
-                sums[best][2] += color[2]
-                sums[best][3] += 1
-
-            for i, item in enumerate(sums):
-                if item[3]:
-                    centers[i] = (
-                        item[0] / item[3],
-                        item[1] / item[3],
-                        item[2] / item[3],
-                    )
-
-        populations = [assignments.count(i) / len(pixels) for i in range(k)]
-
-        clusters = [
-            (centers[i], populations[i])
-            for i in range(k)
-            if populations[i] > 0
-        ]
-
-        def chroma(color):
-            return (color[1] ** 2 + color[2] ** 2) ** 0.5
-
-        def score(cluster, bright):
-            color, population = cluster
-            return (
-                (color[0] if bright else 1 - color[0])
-                + min(chroma(color), 0.3) * 0.35
-                + population ** 0.5 * 0.08
-            )
-
-        bright = max(clusters, key=lambda c: score(c, True))
-        dark = max(clusters, key=lambda c: score(c, False))
-
-        return {
-            "bright": lab_to_hex(bright[0]),
-            "dark": lab_to_hex(dark[0]),
-        }
-
-    except Exception as error:
-        print("Color extraction error:", error)
-        return fallback
-
-
-def create_track(file_path: Path, track_id: str):
-    metadata = extract_metadata(file_path)
-    cover = extract_cover(file_path, track_id)
-
-    colors = None
-
-    if cover:
-        cover_path = UPLOADS / cover.removeprefix("/media/")
-        if cover_path.exists():
-            colors = extract_track_colors(cover_path.read_bytes())
-
-    return {
-        "id": track_id,
-        "title": metadata["title"],
-        "artist": metadata["artist"],
-        "filename": file_path.name,
-        "url": f"/media/{file_path.name}",
-        "cover": cover,
-        "colors": colors,
-    }
-
-
-def delete_track_files(track: dict):
-
-    track_id = track.get("id")
-
-    if not track_id or track_id == "base":
-        return
-
-    filename = track.get("filename")
-
-    if filename:
-        audio_path = UPLOADS / Path(filename).name
-
-        if audio_path.resolve() != BASE_TRACK_PATH.resolve():
-            audio_path.unlink(missing_ok=True)
-
-    for cover_path in COVERS.glob(f"{track_id}.*"):
-        cover_path.unlink(missing_ok=True)
-
-    print(f"Deleted played track: {track_id}")
-
-
-if BASE_TRACK_PATH.exists():
-
-    current_track = create_track(
-        BASE_TRACK_PATH,
-        "base",
-    )
-
-    current_track_started_at = time.time()
-
-    print(
-        f"Base track loaded: "
-        f"{current_track['title']}"
-    )
-else:
-    print(
-        "WARNING: backend/uploads/base.flac not found. "
-        "The first uploaded track will start playback."
-    )
-
-
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+@app.on_event("startup")
+async def startup():
 
     global current_track
     global current_track_started_at
 
-    await manager.connect(websocket)
+    base_path = UPLOADS / "base.flac"
+
+    if not base_path.exists():
+        return
+
     try:
-        while True:
-            data = await websocket.receive_json()
-            kind = data.get("type")
+        track = create_track(
+            base_path,
+            "base",
+            {
+                "id": "system",
+                "name": "System",
+            },
+        )
 
-            if kind == "chat":
-                text = str(
-                    data.get("text", "")
-                ).strip()[:500]
-                name = str(
-                    data.get("name", "Guest")
-                ).strip()[:20] or "Guest"
-                if not text:
-                    continue
-                await manager.broadcast({
-                    "type": "chat",
-                    "id": str(uuid.uuid4()),
-                    "name": name,
-                    "text": text,
-                })
+        track["_is_base"] = True
 
-            elif kind == "track_ended":
-                track_id = data.get("track_id")
+        current_track = track
+        current_track_started_at = time.time()
 
-                if not isinstance(track_id, str):
-                    continue
+        print("Base track loaded:", track["title"])
 
-                async with state_lock:
-                    if (
-                        current_track is None
-                        or current_track["id"] != track_id
-                    ):
-                        continue
-
-                    if not queue:
-                        continue
-
-                    finished_track = current_track
-                    current_track = queue.pop(0)
-                    current_track_started_at = time.time()
-
-                    delete_track_files(finished_track)
-
-                await broadcast_playback()
-
-    except WebSocketDisconnect:
-        manager.disconnect(websocket)
     except Exception as error:
-        print("WebSocket error:", error)
-        manager.disconnect(websocket)
+        print("Could not load base track:", error)
+
+
+@app.get("/")
+async def root():
+    return {
+        "name": "Listening Room API",
+        "status": "online",
+    }
+
+
+@app.get("/queue")
+async def get_queue():
+    async with state_lock:
+        return playback_payload()
 
 
 @app.post("/upload")
-async def upload_audio(file: UploadFile = File(...)):
+async def upload_audio(
+    file: UploadFile = File(...),
+    name: str = Form("Guest"),
+    user_id: str = Form(None),
+):
     global current_track
     global current_track_started_at
 
@@ -469,18 +142,24 @@ async def upload_audio(file: UploadFile = File(...)):
         .split("/")[-1]
     )
 
-    extension = Path(original_name).suffix.lower()
-
-    if extension not in ALLOWED_EXTENSIONS:
-        await file.close()
+    try:
+        extension = validate_extension(original_name)
+    except ValueError as error:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported audio format."
+            detail=str(error),
         )
 
-    track_id = str(uuid.uuid4())
-    filename = f"{track_id}{extension}"
-    file_path = UPLOADS / filename
+    track_id = new_track_id()
+    file_path = UPLOADS / f"{track_id}{extension}"
+
+    uploader = {
+        "id": (
+            str(user_id).strip()[:64]
+            if user_id else str(uuid.uuid4())
+        ),
+        "name": str(name).strip()[:20] or "Guest",
+    }
 
     size = 0
 
@@ -497,7 +176,7 @@ async def upload_audio(file: UploadFile = File(...)):
                 if size > MAX_FILE_SIZE:
                     raise HTTPException(
                         status_code=413,
-                        detail="Maximum file size is 50 MB."
+                        detail="Maximum file size is 50 MB.",
                     )
 
                 output.write(chunk)
@@ -505,46 +184,161 @@ async def upload_audio(file: UploadFile = File(...)):
         if size == 0:
             raise HTTPException(
                 status_code=400,
-                detail="Empty audio file."
+                detail="Empty audio file.",
             )
 
-        track = create_track(file_path, track_id)
+        track = create_track(
+            file_path,
+            track_id,
+            uploader,
+        )
 
         async with state_lock:
             if current_track is None:
                 current_track = track
                 current_track_started_at = time.time()
+                queue_position = 0
             else:
                 queue.append(track)
+                queue_position = len(queue)
+
+            response_track = public_track(track)
 
             await broadcast_playback()
 
         return {
             "success": True,
-            "track": track,
-            "queue_position": (
-                len(queue) if track["id"] != (
-                    current_track or {}
-                ).get("id") else 0
-            )
+            "track": response_track,
+            "queue_position": queue_position,
         }
 
-    except Exception:
+    except HTTPException:
         file_path.unlink(missing_ok=True)
 
-        for cover in COVERS.glob(f"{track_id}.*"):
+        for cover in (UPLOADS / "covers").glob(
+            f"{track_id}.*"
+        ):
             cover.unlink(missing_ok=True)
 
         raise
+
+    except Exception as error:
+        file_path.unlink(missing_ok=True)
+
+        for cover in (UPLOADS / "covers").glob(
+            f"{track_id}.*"
+        ):
+            cover.unlink(missing_ok=True)
+
+        print("Upload error:", error)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not process audio file.",
+        )
 
     finally:
         await file.close()
 
 
-@app.get("/queue")
-async def get_queue():
+async def websocket_endpoint(websocket: WebSocket):
+    global current_track
+    global current_track_started_at
 
-    return {
-        "current_track": current_track,
-        "queue": queue,
+    await manager.connect(websocket)
+
+    user = {
+        "id": (
+            websocket.query_params.get("user_id")
+            or str(uuid.uuid4())
+        ),
+        "name": (
+            websocket.query_params.get("name")
+            or "Guest"
+        )[:20],
     }
+
+    try:
+        async with state_lock:
+            await manager.send(
+                websocket,
+                playback_payload(),
+            )
+
+        await manager.send(
+            websocket,
+            {
+                "type": "user",
+                "user": user,
+            },
+        )
+
+        while True:
+            data = await websocket.receive_json()
+
+            if not isinstance(data, dict):
+                continue
+
+            kind = data.get("type")
+
+            if kind == "chat":
+                message = str(
+                    data.get("text", "")
+                ).strip()[:500]
+
+                if not message:
+                    continue
+
+                await manager.broadcast({
+                    "type": "chat",
+                    "id": str(uuid.uuid4()),
+                    "user": user,
+                    "name": user["name"],
+                    "text": message,
+                    "timestamp": time.time(),
+                })
+
+            elif kind == "track_ended":
+                track_id = data.get("track_id")
+
+                if not isinstance(track_id, str):
+                    continue
+
+                finished_track = None
+
+                async with state_lock:
+                    if (
+                        current_track is None
+                        or current_track["id"] != track_id
+                    ):
+                        continue
+
+                    if queue:
+                        finished_track = current_track
+                        current_track = queue.pop(0)
+                    current_track_started_at = time.time()
+
+                    await broadcast_playback()
+
+                if finished_track is not None:
+                    delete_track_files(finished_track)
+
+            elif kind == "ping":
+                await manager.send(
+                    websocket,
+                    {
+                        "type": "pong",
+                        "timestamp": time.time(),
+                    },
+                )
+
+    except WebSocketDisconnect:
+        await manager.disconnect(websocket)
+
+    except Exception as error:
+        print("WebSocket error:", error)
+        await manager.disconnect(websocket)
+
+
+app.websocket("/ws")(websocket_endpoint)
+app.websocket("/chat")(websocket_endpoint)

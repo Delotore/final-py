@@ -487,3 +487,24 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+
+.status-dot.online {
+  background: #65c98a;
+}
+
+.status-dot.offline {
+  background: #e66;
+}
+
+.upload-section {
+  margin-top: 24px;
+}
