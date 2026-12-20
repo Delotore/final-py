@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-
 import type { FormEvent, ChangeEvent } from "react";
 
+import Chat from "./components/chat";
 import "./style.css";
 
 const API = "http://127.0.0.1:8000";
 const WS = "ws://127.0.0.1:8000/ws";
-
-// ================================================
-// TYPES
-// ================================================
 
 type Message = {
   id: string;
@@ -49,78 +45,40 @@ type ChatEvent = {
 
 type ServerMessage = RoomState | ChatEvent;
 
-// ================================================
-// APP
-// ================================================
-
 export default function App() {
-  // ----------------------------------------------
-  // STATE
-  // ----------------------------------------------
-
   const [name, setName] = useState(
     () => localStorage.getItem("room_username") || "Guest",
   );
-
   const [messages, setMessages] = useState<Message[]>([]);
-
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
-
   const [queue, setQueue] = useState<Track[]>([]);
-
   const [text, setText] = useState("");
-
   const [connected, setConnected] = useState(false);
-
   const [soundEnabled, setSoundEnabled] = useState(false);
-
   const [uploading, setUploading] = useState(false);
-
   const [error, setError] = useState("");
 
-  // ----------------------------------------------
-  // REFS
-  // ----------------------------------------------
-
   const socket = useRef<WebSocket | null>(null);
-
   const audioRef = useRef<HTMLAudioElement>(null);
-
-  const messagesEnd = useRef<HTMLDivElement>(null);
-
-  // Server timestamp when current track started
   const startedAtRef = useRef<number>(0);
-
-  // Difference between server and browser clocks
   const serverOffsetRef = useRef<number>(0);
-
-  // ----------------------------------------------
-  // SAVE USERNAME
-  // ----------------------------------------------
 
   useEffect(() => {
     localStorage.setItem("room_username", name);
   }, [name]);
 
-  // ----------------------------------------------
-  // WEBSOCKET
-  // ----------------------------------------------
-
   useEffect(() => {
     let stopped = false;
-
     let reconnectTimer: number | undefined;
 
     function connect() {
       if (stopped) return;
 
       const ws = new WebSocket(WS);
-
       socket.current = ws;
 
       ws.onopen = () => {
         setConnected(true);
-
         console.log("Connected to listening room");
       };
 
@@ -128,23 +86,15 @@ export default function App() {
         try {
           const data: ServerMessage = JSON.parse(event.data);
 
-          // CHAT
           if (data.type === "chat") {
             setMessages((previous) => [...previous, data]);
-
             return;
           }
 
-          // ROOM STATE / PLAYBACK UPDATE
           if (data.type === "room_state" || data.type === "playback_updated") {
-            // Estimate server clock offset
             serverOffsetRef.current = data.server_time - Date.now() / 1000;
-
-            // Save the shared track start timestamp
             startedAtRef.current = data.started_at;
-
             setCurrentTrack(data.current_track);
-
             setQueue(data.queue);
           }
         } catch (error) {
@@ -156,12 +106,10 @@ export default function App() {
         if (socket.current === ws) {
           socket.current = null;
         }
-
         setConnected(false);
 
         if (!stopped) {
           console.log("Reconnecting...");
-
           reconnectTimer = window.setTimeout(connect, 2000);
         }
       };
@@ -175,51 +123,25 @@ export default function App() {
 
     return () => {
       stopped = true;
-
       if (reconnectTimer !== undefined) {
         window.clearTimeout(reconnectTimer);
       }
-
       socket.current?.close();
-
       socket.current = null;
     };
   }, []);
 
-  // ----------------------------------------------
-  // SCROLL CHAT
-  // ----------------------------------------------
-
-  useEffect(() => {
-    messagesEnd.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages]);
-
-  // ----------------------------------------------
-  // SYNCHRONIZE AUDIO POSITION
-  // ----------------------------------------------
-
   function syncAudioPosition() {
     const audio = audioRef.current;
-
     if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) {
       return;
     }
 
     const serverNow = Date.now() / 1000 + serverOffsetRef.current;
-
     const elapsed = Math.max(0, serverNow - startedAtRef.current);
-
-    // Calculate position, including repeat cycles
     const position = elapsed % audio.duration;
-
     audio.currentTime = position;
   }
-
-  // ----------------------------------------------
-  // AUDIO PLAYBACK
-  // ----------------------------------------------
 
   useEffect(() => {
     if (!soundEnabled || !currentTrack) {
@@ -227,51 +149,34 @@ export default function App() {
     }
 
     const audio = audioRef.current;
-
     if (!audio) return;
 
-    // Synchronize if metadata is already available
     if (audio.readyState >= 1) {
       syncAudioPosition();
     }
 
     audio.play().catch((error) => {
       console.error("Playback error:", error);
-
       setError("Playback blocked. Try enabling sound again.");
     });
   }, [soundEnabled, currentTrack]);
 
-  // ----------------------------------------------
-  // ENABLE SOUND
-  // ----------------------------------------------
-
   function enableSound() {
     setError("");
-
     setSoundEnabled(true);
-
-    audioRef.current?.play().catch(() => {
-      // Playback effect retries when ready.
-    });
+    audioRef.current?.play().catch(() => {});
   }
-
-  // ----------------------------------------------
-  // SEND CHAT
-  // ----------------------------------------------
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const message = text.trim();
-
     const username = name.trim() || "Guest";
 
     if (!message) return;
 
     if (socket.current?.readyState !== WebSocket.OPEN) {
       setError("Not connected to the room.");
-
       return;
     }
 
@@ -286,13 +191,8 @@ export default function App() {
     setText("");
   }
 
-  // ----------------------------------------------
-  // UPLOAD AUDIO
-  // ----------------------------------------------
-
   async function uploadAudio(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     const formData = new FormData();
@@ -322,18 +222,9 @@ export default function App() {
     }
   }
 
-  // ----------------------------------------------
-  // TRACK FINISHED
-  // ----------------------------------------------
-
   function handleTrackEnded() {
     if (!currentTrack) return;
-
-    // When queue is empty, the audio element
-    // automatically loops the current track.
-
     if (queue.length === 0) return;
-
     if (socket.current?.readyState !== WebSocket.OPEN) {
       return;
     }
@@ -346,22 +237,13 @@ export default function App() {
     );
   }
 
-  // ================================================
-  // RENDER
-  // ================================================
-
   return (
     <main className="room">
-      {/* HEADER */}
       <header className="header">
         <div className="brand">
           <h1>Listening Room</h1>
-
           <div className="connection">
-            <span
-              className={`status-dot ${connected ? "online" : "offline"}`}
-            />
-
+            <span className={`status-dot ${connected ? "online" : "offline"}`} />
             {connected ? "Connected" : "Connecting..."}
           </div>
         </div>
@@ -374,7 +256,7 @@ export default function App() {
           maxLength={20}
         />
       </header>
-      {/* AUDIO PLAYER */}
+
       {currentTrack && (
         <audio
           key={currentTrack.id}
@@ -385,7 +267,6 @@ export default function App() {
           loop={queue.length === 0}
           onLoadedMetadata={() => {
             syncAudioPosition();
-
             if (soundEnabled) {
               audioRef.current?.play().catch(console.error);
             }
@@ -393,75 +274,38 @@ export default function App() {
           onEnded={handleTrackEnded}
         />
       )}
-      {/* SOUND ACTIVATION */}
+
       {!soundEnabled && (
         <div className="sound-banner">
           <div>
             <strong>Welcome to the listening room</strong>
-
             <p>Enable sound to join the session.</p>
           </div>
-
           <button onClick={enableSound}>Enable sound</button>
         </div>
       )}
-      {/* ERROR */}
+
       {error && (
         <div className="error-banner">
           {error}
-
           <button className="error-close" onClick={() => setError("")}>
             ×
           </button>
         </div>
       )}
-      {/* MAIN CONTENT */}
+
       <div className="content">
-        {/* CHAT */}
-
-        <section className="panel chat">
-          <div className="panel-header">
-            <h2>Chat</h2>
-
-            <span className="muted">{messages.length} messages</span>
-          </div>
-
-          <div className="messages">
-            {messages.map((message) => (
-              <div key={message.id} className="message">
-                <strong>{message.name}</strong>
-
-                <p>{message.text}</p>
-              </div>
-            ))}
-
-            {messages.length === 0 && (
-              <div className="empty">No messages yet. Say hello!</div>
-            )}
-
-            <div ref={messagesEnd} />
-          </div>
-
-          <form className="chat-form" onSubmit={sendMessage}>
-            <input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="Write a message..."
-              maxLength={500}
-            />
-
-            <button type="submit">Send</button>
-          </form>
-        </section>
-
-        {/* MUSIC */}
+        <Chat
+          messages={messages}
+          name={name}
+          text={text}
+          setText={setText}
+          onSend={sendMessage}
+        />
 
         <section className="panel music">
-          {/* CURRENT TRACK */}
-
           <div className="panel-header">
             <h2>Now playing</h2>
-
             <span className="playing-indicator">● LIVE</span>
           </div>
 
@@ -479,9 +323,7 @@ export default function App() {
 
               <div className="current-info">
                 <h3>{currentTrack.title}</h3>
-
                 <p>{currentTrack.artist}</p>
-
                 <span>{queue.length === 0 ? "Repeating" : "Playing"}</span>
               </div>
             </div>
@@ -489,19 +331,13 @@ export default function App() {
             <div className="empty">Upload a track to start listening.</div>
           )}
 
-          {/* QUEUE HEADER */}
-
           <div className="queue-header">
             <h2>Queue</h2>
-
             <span className="muted">{queue.length} tracks</span>
           </div>
 
-          {/* UPLOAD */}
-
           <label className={`upload-button ${uploading ? "disabled" : ""}`}>
             {uploading ? "Uploading..." : "+ Add track"}
-
             <input
               type="file"
               accept=".mp3,.wav,.ogg,.m4a,.aac,.flac"
@@ -510,8 +346,6 @@ export default function App() {
               hidden
             />
           </label>
-
-          {/* QUEUE */}
 
           <div className="tracks">
             {queue.map((track, index) => (
@@ -526,7 +360,6 @@ export default function App() {
 
                 <div className="track-info">
                   <strong>{track.title}</strong>
-
                   <span>{track.artist}</span>
                 </div>
               </div>
@@ -540,11 +373,10 @@ export default function App() {
           </div>
         </section>
       </div>
-      {/* EXTRACTED COLORS */}
+
       <section className="palette-section">
         <div className="panel-header">
           <h2>Extracted colors</h2>
-
           <span className="muted">
             {currentTrack ? currentTrack.title : "No track playing"}
           </span>
