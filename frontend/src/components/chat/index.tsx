@@ -33,12 +33,11 @@ export default function Chat({
 
   return (
     <section className={classes.chatBox}>
-      <div className="panel-header">
-        <h2>Chat</h2>
+      {/* <div className="panel-header">
         <span className="muted">{messages.length} messages</span>
-      </div>
+      </div> */}
 
-      <div className="messages">
+      <div className={classes.messages}>
         {messages.map((message) => (
           <div key={message.id}>
             <strong>{message.name}</strong>

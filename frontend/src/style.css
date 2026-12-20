@@ -29,6 +29,8 @@ button {
   min-width: 800px;
   margin: 0 auto;
   padding: 32px;
+  position: relative;
+  z-index: 1;
 }
 
 /* ================================================
@@ -455,4 +457,35 @@ button {
 
 .upload-section {
   margin-top: 24px;
+}
+
+.vynylBox {
+  /* max-height: 100vh; */
+  height: 100vh;
+  min-width: 30vw;
+  position: relative;
+  /* inset: 0; */
+  /* overflow: hidden */
+}
+
+.LONGASS {
+  position: absolute;
+  z-index: -1;
+  font-size: 15cqw;
+  text-transform: uppercase;
+  white-space: nowrap;
+  display: inline-block;
+
+  /* Start off-screen above, rotated vertical */
+  top: 0;
+  /* left: 0; */
+  transform-origin: top left;
+  transform: rotate(270deg) translateX(0);
+
+  animation: floatText 25s infinite linear;
+}
+
+@keyframes floatText {
+  0%   { transform: rotate(270deg) translateX(100%); }
+  100% { transform: rotate(270deg) translateX(-100%); }
 }
