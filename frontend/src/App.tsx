@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ChangeEvent } from "react";
 
 import Chat from "./components/chat";
+import Queue from "./components/queue";
 import "./style.css";
 
 const API = "http://127.0.0.1:8000";
@@ -243,7 +244,9 @@ export default function App() {
         <div className="brand">
           <h1>Listening Room</h1>
           <div className="connection">
-            <span className={`status-dot ${connected ? "online" : "offline"}`} />
+            <span
+              className={`status-dot ${connected ? "online" : "offline"}`}
+            />
             {connected ? "Connected" : "Connecting..."}
           </div>
         </div>
@@ -288,9 +291,7 @@ export default function App() {
       {error && (
         <div className="error-banner">
           {error}
-          <button className="error-close" onClick={() => setError("")}>
-            ×
-          </button>
+          <button className="error-close" onClick={() => setError("")}></button>
         </div>
       )}
 
@@ -302,76 +303,13 @@ export default function App() {
           setText={setText}
           onSend={sendMessage}
         />
-
-        <section className="panel music">
-          <div className="panel-header">
-            <h2>Now playing</h2>
-            <span className="playing-indicator">● LIVE</span>
-          </div>
-
-          {currentTrack ? (
-            <div className="current-track">
-              {currentTrack.cover ? (
-                <img
-                  src={`${API}${currentTrack.cover}`}
-                  alt={`${currentTrack.title} artwork`}
-                  className="current-cover"
-                />
-              ) : (
-                <div className="current-cover placeholder">♪</div>
-              )}
-
-              <div className="current-info">
-                <h3>{currentTrack.title}</h3>
-                <p>{currentTrack.artist}</p>
-                <span>{queue.length === 0 ? "Repeating" : "Playing"}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="empty">Upload a track to start listening.</div>
-          )}
-
-          <div className="queue-header">
-            <h2>Queue</h2>
-            <span className="muted">{queue.length} tracks</span>
-          </div>
-
-          <label className={`upload-button ${uploading ? "disabled" : ""}`}>
-            {uploading ? "Uploading..." : "+ Add track"}
-            <input
-              type="file"
-              accept=".mp3,.wav,.ogg,.m4a,.aac,.flac"
-              onChange={uploadAudio}
-              disabled={uploading}
-              hidden
-            />
-          </label>
-
-          <div className="tracks">
-            {queue.map((track, index) => (
-              <div key={track.id} className="track">
-                <span className="track-number">{index + 1}</span>
-
-                {track.cover ? (
-                  <img src={`${API}${track.cover}`} alt="" className="cover" />
-                ) : (
-                  <div className="cover placeholder">♪</div>
-                )}
-
-                <div className="track-info">
-                  <strong>{track.title}</strong>
-                  <span>{track.artist}</span>
-                </div>
-              </div>
-            ))}
-
-            {queue.length === 0 && (
-              <div className="empty">
-                Queue is empty. Current track will repeat.
-              </div>
-            )}
-          </div>
-        </section>
+        <Queue
+          API={API}
+          currentTrack={currentTrack}
+          queue={queue}
+          uploading={uploading}
+          onUpload={uploadAudio}
+        />
       </div>
 
       <section className="palette-section">
