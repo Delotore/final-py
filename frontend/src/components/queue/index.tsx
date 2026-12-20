@@ -1,4 +1,5 @@
 import type { ChangeEvent } from "react";
+import classes from "./queue.module.css"
 
 type Track = {
   id: string;

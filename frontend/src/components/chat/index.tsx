@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { FormEvent } from "react";
+import classes from "./chat.module.css"
 
 type Message = {
   id: string;
