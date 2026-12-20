@@ -1,0 +1,66 @@
+.chatBox {
+    display: flex;
+    flex-direction: column;
+    height: 70vh;
+    overflow-y: auto;
+    min-height: 20px;   
+}
+
+
+
+.messages {
+  height: 400px;
+  overflow-y: auto;
+  margin: 20px 0;
+  padding-right: 6px;
+  text-transform: uppercase;
+}
+
+.message {
+  padding: 12px 0;
+  border-bottom: 1px solid #292929;
+  text-transform: uppercase;
+}
+
+.message strong {
+  color: #aaa;
+  font-size: 13px;
+}
+
+.message p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: flex;
+  gap: 8px;
+}
+
+.form input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  background: #222;
+  color: white;
+  border: 1px solid #333;
+  border-radius: 8px;
+  outline: none;
+}
+
+.chat-form input:focus {
+  border-color: #777;
+}
+
+.chat-form button {
+  padding: 12px 18px;
+  color: #111;
+  background: #eee;
+  border: none;
+  border-radius: 8px;
+}
+
+.chat-form button:hover {
+  background: #ccc;
+}

@@ -32,7 +32,7 @@ export default function Chat({
   }, [messages]);
 
   return (
-    <section className="panel chat">
+    <section className={classes.chatBox}>
       <div className="panel-header">
         <h2>Chat</h2>
         <span className="muted">{messages.length} messages</span>
@@ -40,24 +40,20 @@ export default function Chat({
 
       <div className="messages">
         {messages.map((message) => (
-          <div key={message.id} className="message">
+          <div key={message.id}>
             <strong>{message.name}</strong>
-            <p>{message.text}</p>
+            <p className={classes.message}>{message.text}</p>
           </div>
         ))}
-
-        {messages.length === 0 && (
-          <div className="empty">No messages yet. Say hello!</div>
-        )}
-
+        
         <div ref={messagesEnd} />
       </div>
-
-      <form className="chat-form" onSubmit={onSend}>
+        
+      <form className={classes.form} onSubmit={onSend}>
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Write a message..."
+          placeholder="WRITE WRITE WRITE"
           maxLength={500}
         />
         <button type="submit">Send</button>

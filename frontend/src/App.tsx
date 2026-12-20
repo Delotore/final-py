@@ -296,6 +296,7 @@ export default function App() {
       )}
 
       <div className="content">
+        <div></div>
         <Chat
           messages={messages}
           name={name}
