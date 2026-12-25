@@ -103,10 +103,11 @@ body {
   }
 }
 
+
 .track-details {
   width: 100%;
   max-width: 360px;
-  margin-bottom: 28px;
+  margin-bottom: 14px;
 }
 
 .track-details-text {
@@ -117,18 +118,21 @@ body {
 .track-title {
   font-size: 22px;
   font-weight: 700;
+  color: var(--accent-color, #111);
 }
 
 .track-artist {
   margin-top: 4px;
   font-size: 16px;
+  color: var(--accent-color, #111);
 }
 
 .song-progress {
   display: block;
   width: 100%;
   height: 6px;
-  margin-top: 14px;
+  margin-top: 4px;
+  margin-bottom: 40px;
 }
 
 .queue {
@@ -138,11 +142,15 @@ body {
 .queue h2 {
   margin: 0 0 10px;
   font-size: 18px;
+  color: var(--accent-color, #111);
+  text-transform: uppercase;
+  font-weight: 700;
 }
 
 .queue ol {
   margin: 0 0 14px;
   padding-left: 22px;
+  color: var(--accent-color, #111);
 }
 
 .queue li + li {
@@ -153,20 +161,47 @@ body {
   margin-left: 6px;
 }
 
+.track-input {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  height: 10%;
+  flex-wrap: wrap;
+}
+
+.track-text {
+  align-self: center;
+  color: var(--accent-color, #111);
+  text-transform: uppercase;
+  font-size: 20px;
+  padding-top: 15px;
+}
+
+
 .add-track {
-  display: inline-block;
+  color: var(--accent-color, #111);
+  display: inline-flex;
+  margin: 20px;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 100%;
+  background-color: var(--accent-color, #111);
+  color: var(--background-color, #111);
   cursor: pointer;
 }
 
-.add-track input {
-  display: block;
-  margin-top: 6px;
-  max-width: 100%;
+input[type="file"] {
+  display: none;
 }
 
 .name-form {
   border: 1px solid var(--accent-color, #111);
   border-radius:8px;
+  padding: 5px;
   color: var(--accent-color, #111);
   background: none;
 }

@@ -296,7 +296,10 @@ export default function App() {
             {chatMessages.map((item) => {
               const owner = item.user?.id === user.id;
               return (
-                <p key={item.id} className={owner ? "message-owned" : "message"}>
+                <p
+                  key={item.id}
+                  className={owner ? "message-owned" : "message"}
+                >
                   <strong>{item.name}:</strong> {item.text}
                 </p>
               );
@@ -318,18 +321,13 @@ export default function App() {
         <section className="queue">
           <div className="track-details">
             <h1 className="track-title">CURRENTLY PLAYING</h1>
-            <img
-              className="album-art-q"
-              src={mediaUrl(currentTrack?.artwork)}
-              alt={`${currentTrack?.title} album art`}
-            />
             <div className="track-details-text">
               <div className="track-title">{currentTrack?.title}</div>
               <div className="track-artist">{currentTrack?.artist}</div>
             </div>
           </div>
           <progress className="song-progress" value={progress} max={100} />
-          <h2>Queue</h2>
+          <h2>QUEUE</h2>
           <ol>
             {queue.map((track) => (
               <li key={track.id}>
@@ -337,15 +335,18 @@ export default function App() {
               </li>
             ))}
           </ol>
-          <label className="add-track">
-            {uploading ? "Uploading…" : "Add track"}
-            <input
-              type="file"
-              accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac"
-              disabled={uploading}
-              onChange={uploadTrack}
-            />
-          </label>
+          <div className="track-input">
+            <h2 className="track-text">add song</h2>
+            <label className="add-track">
+              {uploading ? "..." : "+"}
+              <input
+                type="file"
+                accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac"
+                disabled={uploading}
+                onChange={uploadTrack}
+              />
+            </label>
+          </div>
         </section>
       </div>
       {/* <footer>
