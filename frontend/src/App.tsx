@@ -293,11 +293,14 @@ export default function App() {
             maxLength={20}
           />
           <div className="chat-messages" aria-live="polite">
-            {chatMessages.map((item) => (
-              <p key={item.id}>
-                <strong>{item.name}:</strong> {item.text}
-              </p>
-            ))}
+            {chatMessages.map((item) => {
+              const owner = item.user?.id === user.id;
+              return (
+                <p key={item.id} className={owner ? "message-owned" : "message"}>
+                  <strong>{item.name}:</strong> {item.text}
+                </p>
+              );
+            })}
           </div>
           <form className="message-form" onSubmit={sendMessage}>
             <input

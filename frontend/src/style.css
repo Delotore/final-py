@@ -190,13 +190,32 @@ body {
   margin: 20px 0;
   padding-right: 6px;
   text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
 }
 
-.chat-messages p {
+/* .chat-messages p {
   margin: 6px 0 0;
   line-height: 1.5;
   overflow-wrap: anywhere;
   color: var(--accent-color, #111);
+} */
+
+.message {
+  align-self: flex-start;
+  margin: 6px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--accent-color, #111)
+}
+
+.message-owned {
+  align-self: flex-end;
+  margin: 6px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--accent-color, #111);
+  text-align: right;
 }
 
 .message-form {
