@@ -286,7 +286,7 @@ export default function App() {
 
         <section className="chat">
           <input
-            className="username"
+            className="name-form"
             value={name}
             onChange={handleNameChange}
             placeholder="Your name"
@@ -313,6 +313,19 @@ export default function App() {
         </section>
 
         <section className="queue">
+          <div className="track-details">
+            <h1 className="track-title">CURRENTLY PLAYING</h1>
+            <img
+              className="album-art-q"
+              src={mediaUrl(currentTrack?.artwork)}
+              alt={`${currentTrack?.title} album art`}
+            />
+            <div className="track-details-text">
+              <div className="track-title">{currentTrack?.title}</div>
+              <div className="track-artist">{currentTrack?.artist}</div>
+            </div>
+          </div>
+          <progress className="song-progress" value={progress} max={100} />
           <h2>Queue</h2>
           <ol>
             {queue.map((track) => (
@@ -332,13 +345,13 @@ export default function App() {
           </label>
         </section>
       </div>
-      <footer>
+      {/* <footer>
         <div className="track-details">
-          {/* <div className="track-title">{currentTrack?.title}</div> */}
+          <div className="track-title">{currentTrack?.title}</div>
           <div className="track-artist">{currentTrack?.artist}</div>
         </div>
         <progress className="song-progress" value={progress} max={100} />
-      </footer>
+      </footer> */}
     </main>
   );
 }
