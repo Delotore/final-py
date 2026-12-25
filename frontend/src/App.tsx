@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties, FormEvent } from "react";
+import vynyl from "../public/vinyl.png";
 import "./style.css";
 
 const API = "http://127.0.0.1:8000";
@@ -68,7 +69,10 @@ function mediaUrl(path: string | null | undefined): string | undefined {
 }
 
 export default function App() {
-  const [user] = useState<User>(createUser);
+  const [user, setUser] = useState<User>(createUser);
+  const [name, setName] = useState(
+    () => localStorage.getItem("room_username") || "Guest",
+  );
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -151,17 +155,18 @@ export default function App() {
 
   const syncAndPlay = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0)
+      return;
 
     const serverNow = Date.now() / 1000 + serverOffsetRef.current;
-    const elapsed = startedAtRef.current === null
-      ? basePositionRef.current
-      : Math.max(0, serverNow - startedAtRef.current);
+    const elapsed =
+      startedAtRef.current === null
+        ? basePositionRef.current
+        : Math.max(0, serverNow - startedAtRef.current);
     const target = elapsed % audio.duration;
 
     if (Math.abs(audio.currentTime - target) > 1.5) audio.currentTime = target;
-    audio.play().catch(() => {
-    });
+    audio.play().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -181,7 +186,9 @@ export default function App() {
     const socket = socketRef.current;
     if (!currentTrack || socket?.readyState !== WebSocket.OPEN) return;
 
-    socket.send(JSON.stringify({ type: "track_ended", track_id: currentTrack.id }));
+    socket.send(
+      JSON.stringify({ type: "track_ended", track_id: currentTrack.id }),
+    );
   };
 
   const sendMessage = (event: FormEvent<HTMLFormElement>) => {
@@ -217,13 +224,19 @@ export default function App() {
       if (!response.ok) {
         throw new Error(result.detail || "Upload failed.");
       }
-
     } catch (error) {
       console.error(error instanceof Error ? error.message : "Upload failed.");
     } finally {
       setUploading(false);
       input.value = "";
     }
+  };
+
+  const handleNameChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value;
+    setName(value);
+    localStorage.setItem("room_username", value);
+    setUser((prev) => ({ ...prev, name: value }));
   };
 
   const duration = currentTrack?.duration ?? 0;
@@ -236,75 +249,96 @@ export default function App() {
 
   return (
     <main className="app" style={pageStyle}>
-      {currentTrack && (
-        <>
-          <audio
-            key={currentTrack.id}
-            ref={audioRef}
-            src={mediaUrl(currentTrack.url)}
-            preload="auto"
-            loop={queue.length === 0}
-            onLoadedMetadata={syncAndPlay}
-            onEnded={handleTrackEnded}
-          />
+      <div className="content">
+        {currentTrack && (
+          <>
+            <audio
+              key={currentTrack.id}
+              ref={audioRef}
+              src={mediaUrl(currentTrack.url)}
+              preload="auto"
+              loop={queue.length === 0}
+              onLoadedMetadata={syncAndPlay}
+              onEnded={handleTrackEnded}
+            />
 
-          <section className="current-track">
-            {currentTrack.artwork && (
-              <img
-                className="album-art"
-                src={mediaUrl(currentTrack.artwork)}
-                alt={`${currentTrack.title} album art`}
-              />
-            )}
-            <div className="track-details">
-              <div className="track-title">{currentTrack.title}</div>
-              <div className="track-artist">{currentTrack.artist}</div>
-            </div>
-            <progress className="song-progress" value={progress} max={100} />
-          </section>
-        </>
-      )}
+            <section className="current-track">
+              {currentTrack.artwork && (
+                <>
+                  <h1 className="LONGASS">
+                    <span className="LONGASS-track">
+                      <span>{currentTrack?.title}</span>
+                      <span aria-hidden="true">{currentTrack?.title}</span>
+                    </span>
+                  </h1>
+                  <div className="vynyl">
+                    <img
+                      className="album-art"
+                      src={mediaUrl(currentTrack.artwork)}
+                      alt={`${currentTrack.title} album art`}
+                    />
+                  </div>
+                </>
+              )}
+            </section>
+          </>
+        )}
 
-      <section className="queue">
-        <h2>Queue</h2>
-        <ol>
-          {queue.map((track) => (
-            <li key={track.id}>
-              {track.title} <span>{track.artist}</span>
-            </li>
-          ))}
-        </ol>
-        <label className="add-track">
-          {uploading ? "Uploading…" : "Add track"}
+        <section className="chat">
           <input
-            type="file"
-            accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac"
-            disabled={uploading}
-            onChange={uploadTrack}
+            className="username"
+            value={name}
+            onChange={handleNameChange}
+            placeholder="Your name"
+            maxLength={20}
           />
-        </label>
-      </section>
+          <div className="chat-messages" aria-live="polite">
+            {chatMessages.map((item) => (
+              <p key={item.id}>
+                <strong>{item.name}:</strong> {item.text}
+              </p>
+            ))}
+          </div>
+          <form className="message-form" onSubmit={sendMessage}>
+            <input
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Write a message"
+              maxLength={500}
+            />
+            <button type="submit" disabled={!connected || !message.trim()}>
+              Send
+            </button>
+          </form>
+        </section>
 
-      <section className="chat">
-        <div className="chat-messages" aria-live="polite">
-          {chatMessages.map((item) => (
-            <p key={item.id}>
-              <strong>{item.name}:</strong> {item.text}
-            </p>
-          ))}
+        <section className="queue">
+          <h2>Queue</h2>
+          <ol>
+            {queue.map((track) => (
+              <li key={track.id}>
+                {track.title} <span>{track.artist}</span>
+              </li>
+            ))}
+          </ol>
+          <label className="add-track">
+            {uploading ? "Uploading…" : "Add track"}
+            <input
+              type="file"
+              accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac"
+              disabled={uploading}
+              onChange={uploadTrack}
+            />
+          </label>
+        </section>
+      </div>
+      <footer>
+        <div className="track-details">
+          {/* <div className="track-title">{currentTrack?.title}</div> */}
+          <div className="track-artist">{currentTrack?.artist}</div>
         </div>
-        <form className="message-form" onSubmit={sendMessage}>
-          <input
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            placeholder="Write a message"
-            maxLength={500}
-          />
-          <button type="submit" disabled={!connected || !message.trim()}>
-            Send
-          </button>
-        </form>
-      </section>
+        <progress className="song-progress" value={progress} max={100} />
+      </footer>
     </main>
   );
 }

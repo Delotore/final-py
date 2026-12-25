@@ -9,26 +9,96 @@ body {
 }
 
 .app {
-  min-height: 100vh;
+  min-height: 90vh;
+  min-width: 750px;
   padding: 20px;
   background: var(--background-color, #fff);
 }
 
-.current-track {
-  width: 100%;
-  max-width: 360px;
-  margin-bottom: 28px;
+.content {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 24px;
+  align-items: start;
 }
 
+.current-track {
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  min-height: 90vh;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.vynyl {
+  position: relative;
+  z-index: 1;
+  width: 70%;
+  min-width: 150px;
+  aspect-ratio: 1 / 1;
+  background: url("vinyl.png") center / contain no-repeat;
+  animation-name: spin;
+  animation-duration: 5000ms;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
 .album-art {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 55%;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
+  border-radius: 50%;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.LONGASS {
+  position: absolute;
+  z-index: 0;
+  font-size: 15cqw;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  top: 100%;
+  left: 30%;
+  transform-origin: top left;
+  transform: rotate(270deg);
+}
+
+.LONGASS-track {
+  display: inline-flex;
+  gap: 2ch;
+  animation: floatText 25s linear infinite;
+  will-change: transform;
+}
+
+@keyframes floatText {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 .track-details {
   margin-top: 12px;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
 }
 
 .track-title {
@@ -124,7 +194,7 @@ body {
 }
 
 .message-form button:disabled {
-  opacity: .5;
+  opacity: 0.5;
   cursor: default;
 }
 
